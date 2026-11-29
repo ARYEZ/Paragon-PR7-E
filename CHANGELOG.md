@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.9
+
+- **WINDOWS DRIVES** in the sidebar (PR7-OS): in a remote desktop session from Windows, the drives Windows shares
+  into it (xrdp puts them in ~/thinclient_drives) are one click away, among the drives. Shown only while they're
+  there.
+
 ## 1.4.8
 
 - The location bar (Ctrl+L): a name typed there is a name in the folder shown, as in Files ("Documents" in your home

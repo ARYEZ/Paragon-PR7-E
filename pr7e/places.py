@@ -515,6 +515,22 @@ def add_recent(path: str) -> None:
         ctypes.windll.shell32.SHAddToRecentDocs(3, ctypes.c_wchar_p(path))  # SHARD_PATHW
 
 
+def windows_drives() -> str | None:
+    """In a remote desktop session from Windows (xrdp), the Windows PC's shared drives: xrdp mounts them at
+    ~/thinclient_drives. Only while they're really there (the folder stays behind, empty, after the session)."""
+    if WINDOWS:
+        return None
+    path = os.path.join(home(), "thinclient_drives")
+    try:
+        if not os.path.isdir(path):
+            return None
+        if os.path.ismount(path) or any(os.scandir(path)):
+            return path
+    except OSError:                                    # a dropped session leaves the mount unreadable
+        return None
+    return None
+
+
 def sidebar() -> list[Place]:
     """Files' sidebar order: Recent, Starred, Home, Home's folders, Trash | bookmarks | drives, Other Locations."""
     out = [Place("Recent", "recent", "recent:"), Place("Starred", "star", "starred:"), Place("Home", "home", home())]
@@ -526,6 +542,9 @@ def sidebar() -> list[Place]:
         out += [Place(b.get("name") or b["path"], "bookmark", b["path"], kind="bookmark") for b in bms]
     out.append(Place("", ""))
     out += [Place(d.label, "usb" if d.removable else "drive", d.root, d.removable, "drive") for d in drives()]
+    shared = windows_drives()
+    if shared:
+        out.append(Place("Windows Drives", "drive", shared, kind="drive"))
     out += [Place(x.get("name") or share_label(x["path"]), "share", x["path"], True, "share") for x in shares()]
     out.append(Place("Other Locations", "network", "other:"))
     return out

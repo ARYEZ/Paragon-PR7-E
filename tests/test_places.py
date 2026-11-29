@@ -94,3 +94,17 @@ def test_network_share_addresses(clean_settings):
     assert any(p.kind == "share" and p.eject for p in places.sidebar())
     places.remove_share(r"\\nas\music")
     assert places.shares() == []
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Linux: xrdp's drive sharing")
+def test_windows_drives_in_a_remote_session(clean_settings, tmp_path, monkeypatch):
+    """xrdp mounts the Windows PC's shared drives at ~/thinclient_drives: a sidebar place while they're there."""
+    monkeypatch.setattr(places, "home", lambda: str(tmp_path))
+    assert places.windows_drives() is None                          # no remote session ever
+    (tmp_path / "thinclient_drives").mkdir()
+    assert places.windows_drives() is None                          # left behind, empty, after a session
+    assert not any(p.label == "Windows Drives" for p in places.sidebar())
+    (tmp_path / "thinclient_drives/C:").mkdir()                     # a session sharing C:
+    assert places.windows_drives() == str(tmp_path / "thinclient_drives")
+    [place] = [p for p in places.sidebar() if p.label == "Windows Drives"]
+    assert place.kind == "drive" and place.path == str(tmp_path / "thinclient_drives") and not place.eject
