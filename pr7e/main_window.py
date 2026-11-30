@@ -30,6 +30,8 @@ WINDOWS_EFFECT = 'application/x-qt-windows-mime;value="Preferred DropEffect"'
 GNOME_COPIED = "x-special/gnome-copied-files"
 WINDOWS: list["MainWindow"] = []    # open windows (kept alive here)
 REMOTE_MIME = "application/x-pr7e-remote"   # server items on the clipboard / in a drag: their addresses
+# layered documents Paragon Photo opens beside pictures: Photoshop, its own, OpenRaster, GIMP, Krita, Paint.NET
+PHOTO_DOCS = {".psd", ".psb", ".pcraft", ".ora", ".xcf", ".kra", ".pdn"}
 
 
 def key(loc: str) -> str:
@@ -1496,7 +1498,7 @@ class MainWindow(QMainWindow):
 
     def _family_items(self, m: QMenu, files: list[fs.Entry], folders: list[fs.Entry]) -> None:
         """The family's own apps, when they're installed: text in PR7-W, music (and folders of it) in PR7-L,
-        archives in PR7-Z, PDFs in PR7-R (one tab each), a picture in PR7-P, a video or song in PR7-M (PR7-P and PR7-M
+        archives in PR7-Z, PDFs in PR7-R (one tab each), pictures and layered documents in Paragon Photo, a picture in PR7-P, a video or song in PR7-M (PR7-P and PR7-M
         take one file: they browse its folder / play it as IrfanView and MPC-HC do)."""
         texts = [e.path for e in files if e.kind in ("text", "file")]
         music = [e.path for e in files if e.kind == "audio"] + [e.path for e in folders]
@@ -1511,6 +1513,9 @@ class MainWindow(QMainWindow):
         pdfs = [e.path for e in files if e.name.lower().endswith(".pdf")]
         if pdfs and len(pdfs) == len(files) and not folders and family.find("PR7-R"):
             items.append(("Open in PR7-R", lambda: family.launch("PR7-R", pdfs)))
+        photos = [e.path for e in files if e.kind == "image" or os.path.splitext(e.name)[1].lower() in PHOTO_DOCS]
+        if photos and len(photos) == len(files) and not folders and family.find("Paragon Photo"):
+            items.append(("Edit in Paragon Photo", lambda: family.launch("Paragon Photo", photos)))
         one = files[0] if len(files) == 1 and not folders else None
         if one is not None and one.kind == "image" and family.find("PR7-P"):
             items.append(("View in PR7-P", lambda: family.launch("PR7-P", [one.path])))

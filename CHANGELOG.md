@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.10
+
+- **Edit in Paragon Photo** in the right-click menu for pictures and layered documents (PSD, PSB, PCRAFT, ORA, XCF,
+  KRA, PDN), all selected ones at once, when Paragon Photo is installed.
+
 ## 1.4.9
 
 - **WINDOWS DRIVES** in the sidebar (PR7-OS): in a remote desktop session from Windows, the drives Windows shares

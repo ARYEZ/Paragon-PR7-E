@@ -1045,6 +1045,14 @@ def test_family_links(win, home, monkeypatch):
     assert "Play in PR7-M" in items and "Open in PR7-R" not in items
     items = menu_for(home / "Music" / "pic.jpg", home / "Music" / "clip.mkv")
     assert "View in PR7-P" not in items and "Play in PR7-M" not in items      # one file each
+    assert "Edit in Paragon Photo" not in items                                # not installed (and a video)
+    installed.add("Paragon Photo")
+    (home / "Music" / "art.psd").write_bytes(b"x")
+    w.go(str(home / "Music"))
+    items = menu_for(home / "Music" / "pic.jpg", home / "Music" / "art.psd")
+    items["Edit in Paragon Photo"].trigger()                                   # every picture, together
+    assert started[-1] == ("Paragon Photo", [str(home / "Music" / "art.psd"), str(home / "Music" / "pic.jpg")])
+    assert "Edit in Paragon Photo" not in menu_for(home / "Music" / "pic.jpg", home / "Music" / "clip.mkv")
     folder = home / "Music" / "Paragon"
     assert "Search with PR7-IS" not in menu_for(folder)          # PR7-IS not installed
     installed.add("PR7-IS")
