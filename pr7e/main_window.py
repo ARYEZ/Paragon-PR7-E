@@ -256,6 +256,8 @@ class MainWindow(QMainWindow):
         self.sidebar = Sidebar()
         self.sidebar.activated_place.connect(self._place)
         self.sidebar.dropped.connect(self._sidebar_drop)
+        self.sidebar.bookmark_dropped.connect(self._bookmark_drop)
+        self.sidebar.bookmark_moved.connect(lambda path, to: (places.move_bookmark(path, to), self.fill_sidebar_all()))
         self.sidebar.eject.connect(lambda pl: self.disconnect_server(pl.path) if pl.kind == "server" else
                                    self.forget_share(pl.path) if pl.kind == "share" else self._eject(pl.path))
         self.sidebar.customContextMenuRequested.connect(self._sidebar_menu)
@@ -1368,6 +1370,15 @@ class MainWindow(QMainWindow):
     def _sidebar_drop(self, paths, pl, action):
         self.drop(paths, pl.path, action)
 
+    def _bookmark_drop(self, folders: list[str], at: int) -> None:
+        """Folders dropped on the sidebar's New bookmark row: bookmarks there, in the order dragged."""
+        added = [f for i, f in enumerate(folders) if places.add_bookmark(f, at=at + i)]
+        self.fill_sidebar_all()
+        if len(added) == 1:
+            self._toast(f"“{os.path.basename(os.path.normpath(added[0])) or added[0]}” added to bookmarks")
+        elif added:
+            self._toast(f"{len(added)} folders added to bookmarks")
+
     def copy_to(self, move: bool) -> None:
         """Move to… / Copy to…: pick a folder."""
         paths = self.paths_selected()
@@ -2013,6 +2024,8 @@ class MainWindow(QMainWindow):
             m.addAction("Open in New Tab", lambda: self.open_selected(new_tab=True)).setShortcut(
                 QKeySequence("Ctrl+Return"))
             m.addAction("Open in New Window", lambda: [new_window(e.path) for e in folders])
+            if not any(servers.is_remote(e.path) for e in folders):
+                m.addAction("Add to Bookmarks", lambda: [self.bookmark(e.path) for e in folders])
         else:
             app = system.default_app(files[0].path) if len(files) == 1 else None
             m.addAction(f"Open With {app}" if app else "Open", self.open_selected).setShortcut(QKeySequence("Return"))

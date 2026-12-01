@@ -4,7 +4,7 @@ import sys
 import time
 
 import pytest
-from PySide6.QtCore import QMimeData, Qt, QUrl
+from PySide6.QtCore import QMimeData, QPointF, Qt, QUrl
 from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QApplication
 
@@ -1172,3 +1172,63 @@ def test_windows_terminal_gets_the_folder(win, home, monkeypatch):
     assert started == [([r"C:\Apps\wt.exe", "-d", str(home)], str(home))]
     assert system.run_command("not-a-program-here", str(home)) is False
     assert system.split_command('notepad "C:\\My Files\\a b.txt" x') == ["notepad", "C:\\My Files\\a b.txt", "x"]
+
+
+def _drag(sidebar, md, row, kind):
+    """A real drag event of `kind` (enter / move / drop) over sidebar row `row` (or the top when row is None)."""
+    from PySide6.QtCore import QPoint
+    from PySide6.QtGui import QDragEnterEvent, QDragMoveEvent, QDropEvent
+    pos = sidebar.visualRect(sidebar.model().index(row)).center() if row is not None else QPoint(20, 20)
+    acts = Qt.CopyAction | Qt.MoveAction | Qt.LinkAction
+    if kind == "enter":
+        ev = QDragEnterEvent(pos, acts, md, Qt.LeftButton, Qt.NoModifier)
+        sidebar.dragEnterEvent(ev)
+    elif kind == "move":
+        ev = QDragMoveEvent(pos, acts, md, Qt.LeftButton, Qt.NoModifier)
+        sidebar.dragMoveEvent(ev)
+    else:
+        ev = QDropEvent(QPointF(pos), acts, md, Qt.LeftButton, Qt.NoModifier)
+        sidebar.dropEvent(ev)
+    return ev
+
+
+def test_bookmarks_by_dragging_like_files(win, home):
+    from PySide6.QtCore import QMimeData, QUrl
+    from pr7e import views
+    w, side = win, win.sidebar
+    rows = lambda: side.model().rows
+    nas = [home / "Documents", home / "Music"]
+    md = QMimeData()
+    md.setUrls([QUrl.fromLocalFile(str(p)) for p in nas])
+    _drag(side, md, None, "enter")                        # folders dragged in: Files' New bookmark row appears
+    new = next(i for i, pl in enumerate(rows()) if pl.kind == "newbookmark")
+    assert rows()[new - 1].path == "trash:" or not rows()[new - 1].icon      # its own section under Trash
+    assert _drag(side, md, new, "move").isAccepted()
+    _drag(side, md, new, "drop")
+    assert [b["path"] for b in places.bookmarks()] == [str(p) for p in nas]  # in the order dragged
+    assert not any(pl.kind == "newbookmark" for pl in rows())               # the row goes after the drop
+    assert [pl.label for pl in rows() if pl.kind == "bookmark"] == ["Documents", "Music"]
+    # a bookmark dragged onto the first one's place moves before it
+    bm = QMimeData()
+    bm.setData(views.BOOKMARK_MIME, str(home / "Music").encode())
+    first = next(i for i, pl in enumerate(rows()) if pl.kind == "bookmark")
+    _drag(side, bm, first, "enter")
+    _drag(side, bm, first, "drop")
+    assert [pl.label for pl in rows() if pl.kind == "bookmark"] == ["Music", "Documents"]
+    # files (not only folders) bring no New bookmark row; dropping on a place still copies there
+    f = home / "Documents" / "notes.txt"
+    files = QMimeData()
+    files.setUrls([QUrl.fromLocalFile(str(f))])
+    _drag(side, files, None, "enter")
+    assert not any(pl.kind == "newbookmark" for pl in rows())
+    _drag(side, md, None, "enter")                        # dragged away again: the row goes too
+    side.dragLeaveEvent(None)
+    assert not any(pl.kind == "newbookmark" for pl in rows())
+    # right-click a folder: Add to Bookmarks
+    menus = []
+    w.answers["context"] = menus.append
+    w.go(str(home))
+    w.tab.select_paths([str(home / "Pictures")])
+    w._item_menu(w.tab.selected())
+    {a.text(): a for a in menus[-1].actions()}["Add to Bookmarks"].trigger()
+    assert [b["path"] for b in places.bookmarks()][-1] == str(home / "Pictures")

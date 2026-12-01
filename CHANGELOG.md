@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.11
+
+- **Bookmarks the way GNOME Files makes them**: drag folders onto the sidebar and drop them on the **New bookmark** row
+  that appears; drag a bookmark up or down to reorder; right-click folders > **Add to Bookmarks**. (Ctrl+D and the
+  empty-space menu's Add to Bookmarks still bookmark the folder you're in.)
+
 ## 1.4.10
 
 - **Edit in Paragon Photo** in the right-click menu for pictures and layered documents (PSD, PSB, PCRAFT, ORA, XCF,

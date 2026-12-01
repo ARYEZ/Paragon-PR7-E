@@ -21,7 +21,7 @@ class Place:
     icon: str                  # an icon name; "" is the divider between groups
     path: str = ""             # a folder, or recent: starred: trash: other:
     eject: bool = False
-    kind: str = "place"        # place, bookmark, drive
+    kind: str = "place"        # place, bookmark, drive (newbookmark: the sidebar's drop row while folders are dragged)
 
 
 SPECIAL = {"recent:": "Recent", "starred:": "Starred", "trash:": "Trash", "other:": "Other Locations",
@@ -345,11 +345,26 @@ def set_bookmarks(items: list[dict]) -> None:
     settings.set("bookmarks", items)
 
 
-def add_bookmark(path: str, name: str = "") -> bool:
+def add_bookmark(path: str, name: str = "", at: int | None = None) -> bool:
+    """A bookmark for `path` (at position `at` among the bookmarks, else last); False if it's already one."""
     items = bookmarks()
     if any(os.path.normcase(b["path"]) == os.path.normcase(path) for b in items):
         return False
-    items.append({"path": path, "name": name or os.path.basename(os.path.normpath(path)) or path})
+    item = {"path": path, "name": name or os.path.basename(os.path.normpath(path)) or path}
+    items.insert(len(items) if at is None else max(0, min(at, len(items))), item)
+    set_bookmarks(items)
+    return True
+
+
+def move_bookmark(path: str, to: int) -> bool:
+    """Files' drag in the sidebar: the bookmark for `path` takes the place of the bookmark at position `to` (the
+    others shift up or down to make room)."""
+    items = bookmarks()
+    old = next((i for i, b in enumerate(items) if os.path.normcase(b["path"]) == os.path.normcase(path)), None)
+    if old is None:
+        return False
+    item = items.pop(old)
+    items.insert(max(0, min(to, len(items))), item)
     set_bookmarks(items)
     return True
 

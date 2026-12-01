@@ -108,3 +108,16 @@ def test_windows_drives_in_a_remote_session(clean_settings, tmp_path, monkeypatc
     assert places.windows_drives() == str(tmp_path / "thinclient_drives")
     [place] = [p for p in places.sidebar() if p.label == "Windows Drives"]
     assert place.kind == "drive" and place.path == str(tmp_path / "thinclient_drives") and not place.eject
+
+
+def test_bookmarks_placed_and_moved_like_files(clean_settings, tmp_path):
+    a, b, c, d = (str(tmp_path / n) for n in "abcd")
+    for x in (a, b, c):
+        assert places.add_bookmark(x)
+    assert places.add_bookmark(d, at=1)                       # dropped on New bookmark between two
+    assert [x["path"] for x in places.bookmarks()] == [a, d, b, c]
+    assert places.move_bookmark(a, 3)                         # dragged down onto the last: takes its place
+    assert [x["path"] for x in places.bookmarks()] == [d, b, c, a]
+    assert places.move_bookmark(c, 0)                         # dragged up onto the first
+    assert [x["path"] for x in places.bookmarks()] == [c, d, b, a]
+    assert not places.move_bookmark(str(tmp_path / "gone"), 0)

@@ -9,7 +9,7 @@ import os
 from PySide6.QtCore import (QAbstractListModel, QAbstractTableModel, QMimeData, QModelIndex, QPointF, QRectF, QSize,
                             Qt, QUrl, Signal)
 from PySide6.QtGui import QColor, QDrag, QFont, QFontMetrics, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListView,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QFrame, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListView,
                                QMenu, QProgressBar, QPushButton, QStyle, QStyledItemDelegate, QStyleOptionViewItem, QTreeView, QVBoxLayout,
                                QWidget)
 
@@ -22,6 +22,7 @@ THUMB = Qt.UserRole + 1
 
 
 REMOTE_MIME = "application/x-pr7e-remote"
+BOOKMARK_MIME = "application/x-pr7e-bookmark"   # a bookmark dragged within the sidebar (its path)
 
 
 def dropped_paths(md) -> list[str]:
@@ -555,11 +556,14 @@ class PlaceDelegate(QStyledItemDelegate):
 
 class Sidebar(QListView):
     """Files' sidebar: places, bookmarks, drives; drop files on a place to copy/move them there (on Trash: to
-    Trash); the eject key ejects."""
+    Trash); folders dragged in show a New bookmark row to drop them on; bookmarks drag up and down to reorder; the
+    eject key ejects."""
 
     activated_place = Signal(object, bool)     # Place, new tab
     dropped = Signal(list, object, str)        # paths, Place, action
     eject = Signal(object)
+    bookmark_dropped = Signal(list, int)       # folders dropped on New bookmark, at this position among the bookmarks
+    bookmark_moved = Signal(str, int)          # a bookmark (its path) dragged to this position
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -604,30 +608,116 @@ class Sidebar(QListView):
                                                                                        Qt.ControlModifier))
         super().mouseReleaseEvent(e)
 
+    # ---- Files' bookmarks by dragging: folders dropped on "New bookmark", bookmarks dragged up and down
+    def mousePressEvent(self, e):
+        idx = self.indexAt(e.position().toPoint())
+        pl = idx.data(Qt.UserRole) if idx.isValid() else None
+        self._press = (e.position().toPoint(), pl) if e.button() == Qt.LeftButton and pl and pl.kind == "bookmark" \
+            else None
+        super().mousePressEvent(e)
+
+    def mouseMoveEvent(self, e):
+        press = getattr(self, "_press", None)
+        if press and (e.position().toPoint() - press[0]).manhattanLength() >= QApplication.startDragDistance():
+            self._press = None
+            md = QMimeData()
+            md.setData(BOOKMARK_MIME, press[1].path.encode("utf-8"))
+            drag = QDrag(self)
+            drag.setMimeData(md)
+            drag.exec(Qt.MoveAction)
+            return
+        super().mouseMoveEvent(e)
+
+    @staticmethod
+    def _folders(md) -> list[str]:
+        """The local folders a drag carries (all of it must be folders for a New bookmark)."""
+        if md.hasFormat(REMOTE_MIME) or not md.hasUrls():
+            return []
+        paths = local_paths(md.urls())
+        return paths if paths and all(os.path.isdir(x) for x in paths) else []
+
+    def bookmark_index(self, row: int) -> int:
+        """How many bookmarks come before sidebar row `row` (where a bookmark dropped there goes)."""
+        return sum(1 for pl in self.model().rows[:max(row, 0)] if pl.kind in ("bookmark",))
+
+    def show_new_bookmark(self) -> None:
+        """Files' "New bookmark" row, where dropped folders become bookmarks: after the bookmarks (a new section
+        under Trash when there are none)."""
+        rows = list(self.model().rows)
+        if any(pl.kind == "newbookmark" for pl in rows):
+            return
+        marks = [i for i, pl in enumerate(rows) if pl.kind == "bookmark"]
+        new = Place("New bookmark", "bookmark", "", kind="newbookmark")
+        if marks:
+            rows.insert(marks[-1] + 1, new)
+        else:
+            trash = next((i for i, pl in enumerate(rows) if pl.path == "trash:"), len(rows) - 1)
+            rows[trash + 1:trash + 1] = [Place("", ""), new]
+        self._before_drag = self.model().rows
+        self.model().set_places(rows)
+
+    def hide_new_bookmark(self) -> None:
+        if getattr(self, "_before_drag", None) is not None:
+            self.model().set_places(self._before_drag)
+            self._before_drag = None
+
+    def _target(self, e):
+        """(row, what) for a drag at the event's place: what is "bookmark" (folders onto New bookmark), "move" (a
+        bookmark onto another one's place), "files" (onto a place, to copy / move there) or None."""
+        idx = self.indexAt(e.position().toPoint())
+        pl = idx.data(Qt.UserRole) if idx.isValid() else None
+        md = e.mimeData()
+        if pl is None or not pl.icon:
+            return -1, None
+        if md.hasFormat(BOOKMARK_MIME):
+            return (idx.row(), "move") if pl.kind == "bookmark" else (-1, None)
+        if pl.kind == "newbookmark":
+            return (idx.row(), "bookmark") if self._folders(md) else (-1, None)
+        ok = (md.hasUrls() or md.hasFormat(REMOTE_MIME)) and (
+            pl.path == "trash:" or "://" in pl.path or os.path.isdir(pl.path))
+        return (idx.row(), "files") if ok else (-1, None)
+
     def dragEnterEvent(self, e):
         md = e.mimeData()
-        e.acceptProposedAction() if md.hasUrls() or md.hasFormat(REMOTE_MIME) else e.ignore()
+        if md.hasFormat(BOOKMARK_MIME):
+            e.acceptProposedAction()
+        elif md.hasUrls() or md.hasFormat(REMOTE_MIME):
+            if self._folders(md):
+                self.show_new_bookmark()
+            e.acceptProposedAction()
+        else:
+            e.ignore()
 
     def dragMoveEvent(self, e):
-        pl = self.place_at(e.position().toPoint())
-        md = e.mimeData()
-        ok = (md.hasUrls() or md.hasFormat(REMOTE_MIME)) and pl is not None and (
-            pl.path == "trash:" or "://" in pl.path or os.path.isdir(pl.path))
-        row = self.indexAt(e.position().toPoint()).row() if ok else -1
+        row, what = self._target(e)
         if row != self.drop_row:
             self.drop_row = row
             self.viewport().update()
-        e.acceptProposedAction() if ok else e.ignore()
+        e.acceptProposedAction() if what else e.ignore()
 
     def dragLeaveEvent(self, e):
         self.drop_row = -1
+        self.hide_new_bookmark()
         self.viewport().update()
 
     def dropEvent(self, e):
+        row, what = self._target(e)
         self.drop_row = -1
+        md = e.mimeData()
+        at = self.bookmark_index(row)
+        place = self.model().rows[row] if what == "files" else None
+        self.hide_new_bookmark()          # first: the window then refills the sidebar with the new bookmarks
         self.viewport().update()
-        pl = self.place_at(e.position().toPoint())
-        paths = dropped_paths(e.mimeData())
+        if what == "move":
+            self.bookmark_moved.emit(bytes(md.data(BOOKMARK_MIME)).decode("utf-8"), at)
+        elif what == "bookmark":
+            self.bookmark_dropped.emit(self._folders(md), at)
+        if what in ("move", "bookmark"):
+            e.setDropAction(Qt.MoveAction if what == "move" else Qt.LinkAction)
+            e.accept()
+            return
+        pl = place
+        paths = dropped_paths(md)
         if pl is None or not paths:
             e.ignore()
             return
