@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.4.12
+
+- The family list (`family.py`) knows the newest Paragon app: PR7-H (batch renamer and media manager),
+  so links between the apps and the PR7-U offer find it.
+
 ## 1.4.11
 
 - **Bookmarks the way GNOME Files makes them**: drag folders onto the sidebar and drop them on the **New bookmark** row
