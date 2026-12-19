@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.15
+
+- **The family's apps start from the address bar by name**, as `cmd` does: `pr7tm` (or `pr7-tm`) opens PR7-TM with
+  a new tab in the folder shown, `pr7w notes.txt` opens that file in PR7-W, and so on for every installed PR7 app
+  (and `paragon-photo`). They aren't on Windows' PATH, which is all the address bar looked at.
+- The family list knows PR7-FL (the image flasher).
+
 ## 1.4.14
 
 - **The header shows the PR7-E mark alone**, at the left where the word PARAGON was: PARAGON is off every family app's header (the owner's choice). The window's title, the installer and the app's name are unchanged.

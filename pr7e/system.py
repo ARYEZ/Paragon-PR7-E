@@ -91,9 +91,24 @@ def split_command(line: str) -> list[str]:
     return words
 
 
+def family_app(name: str) -> str | None:
+    """The family app a typed word names: "pr7tm", "PR7-TM", "pr7-tm.exe" -> "PR7-TM"; "paragon-photo" too."""
+    key = name.lower().removesuffix(".exe").replace("-", "").replace("_", "").replace(" ", "")
+    from . import family
+    for app in [*family.APPS, *family.MSI_APPS]:
+        if key and app.lower().replace("-", "").replace(" ", "") == key:
+            return app
+    return None
+
+
 def find_program(name: str) -> str | None:
-    """A program the way Explorer's address bar finds it: the PATH (with Windows' .exe, .cmd ... endings)."""
-    return shutil.which(name)
+    """A program the way Explorer's address bar finds it: the PATH (with Windows' .exe, .cmd ... endings); then the
+    family's own apps by name ("pr7tm" or "pr7-tm" for PR7-TM), wherever they're installed (not on the PATH)."""
+    found = shutil.which(name)
+    if found is None and family_app(name):
+        from . import family
+        found = family.find(family_app(name))
+    return found
 
 
 def run_command(line: str, folder: str) -> bool:
@@ -109,6 +124,8 @@ def run_command(line: str, folder: str) -> bool:
     name = exe.replace("\\", "/").rsplit("/", 1)[-1]           # Windows' backslashes on any system
     if os.path.splitext(name)[0].lower() == "wt" and "-d" not in words:
         args = [exe, "-d", folder] + words[1:]          # Windows Terminal ignores the starting folder otherwise
+    elif os.path.splitext(name)[0].lower() == "pr7-tm" and "-d" not in words:
+        args = [exe, "-d", folder] + words[1:]          # PR7-TM too (its -d): a new tab in the folder shown
     kwargs = {"creationflags": subprocess.CREATE_NEW_CONSOLE} if WINDOWS else {}
     subprocess.Popen(args, cwd=folder, **kwargs)        # a console program gets its own window, as from Explorer
     return True

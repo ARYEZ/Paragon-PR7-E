@@ -1232,3 +1232,22 @@ def test_bookmarks_by_dragging_like_files(win, home):
     w._item_menu(w.tab.selected())
     {a.text(): a for a in menus[-1].actions()}["Add to Bookmarks"].trigger()
     assert [b["path"] for b in places.bookmarks()][-1] == str(home / "Pictures")
+
+
+def test_family_apps_start_from_the_address_bar(win, home, monkeypatch):
+    """"pr7tm" / "PR7-TM" in the address bar starts PR7-TM (not on the PATH) with a new tab in the folder shown."""
+    from pr7e import family, system
+    started = []
+    monkeypatch.setattr(system.shutil, "which", lambda name: None)
+    monkeypatch.setattr(family, "find", lambda app: rf"C:\Users\me\AppData\Local\Programs\{app}\{app}.exe"
+                        if app in ("PR7-TM", "PR7-W") else None)
+    monkeypatch.setattr(system.subprocess, "Popen", lambda args, **k: started.append((args, k.get("cwd"))))
+    tm = r"C:\Users\me\AppData\Local\Programs\PR7-TM\PR7-TM.exe"
+    for typed in ("pr7tm", "PR7-TM", "pr7-tm.exe"):
+        assert system.run_command(typed, str(home)) is True
+    assert started == [([tm, "-d", str(home)], str(home))] * 3
+    started.clear()
+    assert system.run_command("pr7w notes.txt", str(home)) is True
+    assert started == [([r"C:\Users\me\AppData\Local\Programs\PR7-W\PR7-W.exe", "notes.txt"], str(home))]
+    assert system.run_command("pr7z", str(home)) is False            # not installed: a name in the folder, as before
+    assert system.family_app("paragon-photo") == "Paragon Photo" and system.family_app("pr7") is None
