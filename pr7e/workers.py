@@ -94,11 +94,17 @@ class _Signals(QObject):
 
 
 class _Thumb(QRunnable):
-    def __init__(self, path, mtime, size, signals):
+    def __init__(self, path, mtime, size, signals, shell=False):
         super().__init__()
-        self.path, self.mtime, self.size, self.signals = path, mtime, size, signals
+        self.path, self.mtime, self.size, self.signals, self.shell = path, mtime, size, signals, shell
 
     def run(self):
+        img = self.read()
+        if img is None and self.shell:   # a picture Qt can't read (a JPEG variant, a huge one): Windows' own thumbnail
+            img = _shell_image(self.path, self.size)
+        self.signals.thumb.emit(self.path, self.mtime, img)
+
+    def read(self):
         img = None
         try:
             r = QImageReader(self.path)
@@ -111,7 +117,21 @@ class _Thumb(QRunnable):
             img = None if i.isNull() else i
         except Exception:  # noqa: BLE001 - a broken picture just keeps its icon
             img = None
-        self.signals.thumb.emit(self.path, self.mtime, img)
+        return img
+
+
+def _shell_image(path, size):
+    """Windows' thumbnail of a file as a QImage, or None."""
+    try:
+        from . import winshell
+        got = winshell.thumbnail(path, size)
+        if got:
+            w, h, data, alpha = got
+            fmt = QImage.Format_ARGB32_Premultiplied if alpha else QImage.Format_RGB32
+            return QImage(data, w, h, w * 4, fmt).copy()  # copy: the bytes object goes away
+    except Exception:  # noqa: BLE001 - no thumbnail: the file keeps its icon
+        pass
+    return None
 
 
 class _ShellThumb(QRunnable):
@@ -122,17 +142,7 @@ class _ShellThumb(QRunnable):
         self.path, self.mtime, self.size, self.signals = path, mtime, size, signals
 
     def run(self):
-        img = None
-        try:
-            from . import winshell
-            got = winshell.thumbnail(self.path, self.size)
-            if got:
-                w, h, data, alpha = got
-                fmt = QImage.Format_ARGB32_Premultiplied if alpha else QImage.Format_RGB32
-                img = QImage(data, w, h, w * 4, fmt).copy()  # copy: the bytes object goes away
-        except Exception:  # noqa: BLE001 - no thumbnail: the file keeps its icon
-            img = None
-        self.signals.thumb.emit(self.path, self.mtime, img)
+        self.signals.thumb.emit(self.path, self.mtime, _shell_image(self.path, self.size))
 
 
 class _RemoteThumb(QRunnable):
@@ -209,7 +219,9 @@ class Loader(QObject):
     MAX_BYTES = 80_000_000      # bigger pictures keep their icon (Qt decodes them whole)
     THUMB = 256                 # px, enough for the largest zoom
     MAX_REMOTE_BYTES = 15_000_000  # server pictures bigger than this keep their icon
-    SHELL_KINDS = {"video", "document", "image"}  # Windows makes these (images Qt can't read: HEIC, SVG...)
+    # Kinds that can have a thumbnail. On Windows any file can (Explorer asks each type's thumbnail handler: Affinity,
+    # Photoshop, Blender, fonts, 3D models...); a type without one answers at once and keeps its icon.
+    THUMB_KINDS = {"video", "document", "image"}
 
     def __init__(self):
         super().__init__()
@@ -239,8 +251,8 @@ class Loader(QObject):
             return None
         if e.kind == "image" and ext in fs.IMAGE_EXTS and e.size <= self.MAX_BYTES:
             self.pending.add(key)
-            self.pool.start(_Thumb(e.path, e.mtime, self.THUMB, self.signals))
-        elif self.shell and e.kind in self.SHELL_KINDS:
+            self.pool.start(_Thumb(e.path, e.mtime, self.THUMB, self.signals, self.shell))
+        elif self.shell:
             self.pending.add(key)
             self.pool.start(_ShellThumb(e.path, e.mtime, self.THUMB, self.signals))
         return None

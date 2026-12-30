@@ -143,8 +143,9 @@ class EntryModel(QAbstractTableModel):
         if role == ENTRY:
             return e
         if role == THUMB:
-            return self.loader.thumbnail(e) if self.loader is not None and e.kind in ("image", "video", "document") \
-                and e.trash is None and self.thumbs_ok(e) else None
+            return self.loader.thumbnail(e) if self.loader is not None and not e.is_dir and e.kind != "computer" \
+                and (e.kind in self.loader.THUMB_KINDS or self.loader.shell) and e.trash is None \
+                and self.thumbs_ok(e) else None
         return None
 
     def flags(self, index):

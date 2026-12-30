@@ -687,7 +687,9 @@ class PreferencesDialog(QDialog):
             c.setCurrentIndex(c.findData(prefs[key]))
             pg.addWidget(c, r, 1)
             self.combos[key] = c
-        hint = QLabel("“On this computer only” leaves out network drives, where reading every file is slow.")
+        hint = QLabel("“On this computer only” leaves out servers (FTP, SFTP), where every picture would be downloaded, "
+                      "and, for item counts, network drives, where reading every folder is slow. Thumbnails show on "
+                      "network drives, as in Explorer.")
         hint.setProperty("role", "dim")
         hint.setWordWrap(True)
         pg.addWidget(hint, 3, 0, 1, 2)

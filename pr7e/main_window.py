@@ -1720,6 +1720,10 @@ class MainWindow(QMainWindow):
         v = self.prefs[what]
         if servers.is_remote(path):
             return v == "always"  # each picture would be downloaded: only when asked for "Always"
+        if what == "thumbnails":
+            # Explorer shows thumbnails on network drives and shares too (Windows keeps them in its own cache), so
+            # "On this computer only" leaves out only the servers PR7-E connects to itself (FTP, SFTP)
+            return v != "never"
         return v == "always" or (v == "local" and not places.is_remote(path))
 
     def _count(self, path: str) -> None:

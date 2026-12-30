@@ -1251,3 +1251,39 @@ def test_family_apps_start_from_the_address_bar(win, home, monkeypatch):
     assert started == [([r"C:\Users\me\AppData\Local\Programs\PR7-W\PR7-W.exe", "notes.txt"], str(home))]
     assert system.run_command("pr7z", str(home)) is False            # not installed: a name in the folder, as before
     assert system.family_app("paragon-photo") == "Paragon Photo" and system.family_app("pr7") is None
+
+
+def test_thumbnails_on_network_drives_as_in_explorer(win, home, monkeypatch):
+    """Pictures on a network drive or share get thumbnails with the default preference, as Explorer shows them;
+    item counts still leave network drives out, and "Never" means never."""
+    from PySide6.QtGui import QColor, QImage
+    from pr7e import places
+    from pr7e.main_window import load_prefs
+    img = QImage(400, 300, QImage.Format_RGB32)
+    img.fill(QColor("#F28C28"))
+    img.save(str(home / "Pictures" / "art.jpg"))
+    monkeypatch.setattr(places, "is_remote", lambda p: True)          # as if the folder were on a NAS drive
+    w = win
+    assert w._allowed("thumbnails", str(home / "Pictures" / "art.jpg")) and not w._allowed("counts", str(home))
+    w.go(str(home / "Pictures"))
+    idx = w.tab.model.index(w.tab.model.row_of(str(home / "Pictures" / "art.jpg")), 0)
+    w.tab.model.data(idx, Qt.UserRole + 1)
+    assert wait(lambda: w.tab.model.data(idx, Qt.UserRole + 1) is not None)
+    w.set_prefs({**load_prefs(), "thumbnails": "never"})
+    assert not w._allowed("thumbnails", str(home / "Pictures" / "art.jpg"))
+
+
+def test_windows_thumbnail_when_qt_cannot_read_a_picture(qapp, tmp_path, monkeypatch):
+    """A picture Qt can't decode falls back to Windows' own thumbnail (the shell's thumbnail handlers)."""
+    from pr7e import winshell, workers
+    bad = tmp_path / "odd.jpg"
+    bad.write_bytes(b"\xff\xd8\xff not a jpeg Qt can read")
+    monkeypatch.setattr(winshell, "thumbnail", lambda path, size: (2, 2, bytes([255, 0, 0, 255]) * 4, False))
+    seen = []
+    sig = workers._Signals()
+    sig.thumb.connect(lambda path, mtime, im: seen.append(im), Qt.DirectConnection)
+    workers._Thumb(str(bad), 0.0, 256, sig, shell=True).run()
+    assert seen and seen[0] is not None and seen[0].width() == 2
+    seen.clear()
+    workers._Thumb(str(bad), 0.0, 256, sig, shell=False).run()        # not on Windows: the icon stays
+    assert seen == [None]

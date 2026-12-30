@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.4.16
+
+- **Thumbnails show on network drives and shares, as in Explorer.** "Show thumbnails: On this computer only" (the
+  default) left out every network drive, so a folder of pictures on a NAS drive showed only icons. Now it leaves out
+  only servers PR7-E connects to itself (FTP, SFTP), where each picture would be downloaded. Item counts still skip
+  network drives.
+- **A picture Qt can't read gets Windows' own thumbnail** instead of the plain icon (some JPEG variants, pictures
+  over 80 MB).
+- **Any file type with a thumbnail handler gets its thumbnail**, as in Explorer: Affinity (.afphoto), Photoshop,
+  fonts, 3D models and so on, when the program that makes them is installed. Types without one keep their icon.
+
 ## 1.4.15
 
 - **The family's apps start from the address bar by name**, as `cmd` does: `pr7tm` (or `pr7-tm`) opens PR7-TM with
